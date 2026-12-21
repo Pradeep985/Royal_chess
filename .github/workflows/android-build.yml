@@ -1,0 +1,212 @@
+name: Build Android APK & AAB
+
+on:
+  push:
+    branches:
+      - main
+      - royal_chess2.0
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build offline web bundle
+        run: npm run build
+
+      - name: Run chess engine & puzzle test suite
+        run: npm test
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare Capacitor Android project
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Android SDK 35 & app versioning
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+
+          vars_file = pathlib.Path('android/variables.gradle')
+          if vars_file.exists():
+              txt = vars_file.read_text()
+              txt = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 35', txt)
+              txt = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 35', txt)
+              txt = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', txt)
+              vars_file.write_text(txt)
+              print('Updated android/variables.gradle to SDK 35 (minSdk 24)')
+
+          gradle_file = pathlib.Path('android/app/build.gradle')
+          if gradle_file.exists():
+              txt = gradle_file.read_text()
+              run_num = int("${{ github.run_number }}")
+              txt = re.sub(r'versionCode\s+\d+', f'versionCode {run_num}', txt)
+              gradle_file.write_text(txt)
+              print(f'Updated versionCode to {run_num}')
+          PY
+
+      - name: Generate Android launcher icons from master 1024x1024 icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import pathlib
+
+          src_path = pathlib.Path('playstore_assets/royal_chess_icon_1024x1024.png')
+          res_dir = pathlib.Path('android/app/src/main/res')
+          if not src_path.exists():
+              print('Master icon not found, keeping default Capacitor icons')
+              raise SystemExit(0)
+
+          src = Image.open(src_path).convert('RGBA')
+          densities = {
+              'mipmap-mdpi': (48, 108),
+              'mipmap-hdpi': (72, 162),
+              'mipmap-xhdpi': (96, 216),
+              'mipmap-xxhdpi': (144, 324),
+              'mipmap-xxxhdpi': (192, 432),
+          }
+
+          for folder, (legacy_sz, fg_sz) in densities.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+
+              # Standard square icon
+              sq = src.resize((legacy_sz, legacy_sz), Image.LANCZOS)
+              sq.save(out_dir / 'ic_launcher.png', 'PNG')
+
+              # Round icon
+              mask = Image.new('L', (legacy_sz, legacy_sz), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, legacy_sz - 1, legacy_sz - 1), fill=255)
+              rnd = Image.new('RGBA', (legacy_sz, legacy_sz), (0, 0, 0, 0))
+              rnd.paste(sq, (0, 0), mask)
+              rnd.save(out_dir / 'ic_launcher_round.png', 'PNG')
+
+              # Adaptive icon foreground (padded inside safe zone)
+              fg = Image.new('RGBA', (fg_sz, fg_sz), (17, 19, 24, 255))
+              inner = int(fg_sz * 0.72)
+              offset = (fg_sz - inner) // 2
+              fg.paste(src.resize((inner, inner), Image.LANCZOS), (offset, offset))
+              fg.save(out_dir / 'ic_launcher_foreground.png', 'PNG')
+
+          print('Generated all Android mipmap icons successfully.')
+
+          # Match adaptive icon background to Royal Chess dark theme (#111318)
+          bg_xml = res_dir / 'values' / 'ic_launcher_background.xml'
+          if bg_xml.exists():
+              txt = bg_xml.read_text()
+              txt = __import__('re').sub(r'#[0-9a-fA-F]{6,8}', '#111318', txt)
+              bg_xml.write_text(txt)
+              print('Updated adaptive icon background color to #111318.')
+          PY
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Check release signing secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+            echo "Signing keystore decoded successfully."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets not configured yet. Building Debug APK + Unsigned Release AAB."
+          fi
+
+      - name: Build Signed Release APK & AAB
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+
+      - name: Build Unsigned Release AAB (fallback when no secrets set)
+        if: steps.signing.outputs.signed == 'false'
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyalChess-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Signed Release APK artifact
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyalChess-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Release AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyalChess-release-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      - name: Remove decoded keystore
+        if: always()
+        run: rm -f android/app/release.keystore
+
+      - name: Attach binaries to GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab

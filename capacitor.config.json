@@ -1,0 +1,25 @@
+{
+  "appId": "com.royalchess.game",
+  "appName": "Royal Chess",
+  "webDir": "web_deploy",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#111318",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "launchAutoHide": true,
+      "backgroundColor": "#111318",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#111318",
+      "overlaysWebView": false
+    }
+  }
+}

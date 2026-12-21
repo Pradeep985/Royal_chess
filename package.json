@@ -1,0 +1,28 @@
+{
+  "name": "royal-chess-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Royal Chess 3D & 2D — Offline-ready PWA & Android APK/AAB powered by Capacitor",
+  "scripts": {
+    "build:css": "tailwindcss -i ./src/input.css -o ./web_deploy/assets/styles.css --minify",
+    "build:vendor": "node scripts/build-assets.mjs",
+    "build": "npm run build:vendor && npm run build:css",
+    "test": "node scripts/test-engine.mjs",
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "^6.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "tailwindcss": "^3.4.17",
+    "three": "0.128.0"
+  }
+}
