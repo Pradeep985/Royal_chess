@@ -1,0 +1,29 @@
+ROYAL CHESS — FINAL COMPLETE PACKAGE
+====================================
+
+Folder Structure:
+1. standalone/3d_chess.html
+   - Complete self-contained Ultra-HD 3D & 2D Royal Chess web app.
+   - Open directly in any modern browser to play immediately.
+
+2. web_deploy/
+   - Ready-to-deploy PWA bundle with Firebase & Stockfish integration templates:
+     * index.html (latest Ultra-HD build)
+     * firebase-config.example.js (rename to firebase-config.js and add keys for online rooms)
+     * firebase.json (Firebase Hosting config)
+     * stockfish-bridge.js (drop-in Stockfish WASM worker bridge)
+     * manifest.json & sw.js (PWA installability & offline cache)
+     * README.md (step-by-step deployment instructions)
+
+3. playstore_assets/
+   - play_store_icon_512x512.png            (Play Console ready 512x512 app icon)
+   - royal_chess_icon_1024x1024.png         (High-res master app icon)
+   - play_store_feature_graphic_1024x500.png (Play Console ready 1024x500 feature banner)
+   - feature_graphic_16x9.png               (Full 16:9 widescreen feature banner)
+   - promo_poster_3d_2d_9x16.png            (Vertical promo poster — 3D & 2D Showcase)
+   - promo_poster_ai_coach_9x16.png         (Vertical promo poster — AI Coach & Tactics)
+
+4. backdrops/
+   - bg_library.jpg       (Walnut / Library room backdrop)
+   - bg_observatory.jpg   (Marble / Observatory room backdrop)
+   - bg_conservatory.jpg  (Emerald / Conservatory room backdrop)

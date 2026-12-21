@@ -1,0 +1,10 @@
+{
+  "name": "Royal Chess 3D & 2D",
+  "short_name": "Royal Chess",
+  "description": "3D & 2D chess with Indian English & Hinglish AI coach, clocks, tactics puzzles, and FEN analysis lab.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111318",
+  "theme_color": "#d4a359"
+}
